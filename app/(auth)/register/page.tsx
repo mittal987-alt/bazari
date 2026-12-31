@@ -34,11 +34,14 @@ export default function RegisterPage() {
 
   // 🌐 Load Google Identity Services
   useEffect(() => {
+    if (!authChecked || user) return;
+
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
     if (!clientId) return;
 
     const initGoogle = () => {
-      if (!window.google || !googleBtnRef.current) return;
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      googleBtnRef.current.innerHTML = "";
       window.google.accounts.id.initialize({
         client_id: clientId,
         callback: handleGoogleCredential,
@@ -53,19 +56,31 @@ export default function RegisterPage() {
       });
     };
 
-    const script = document.getElementById("gsi-script");
-    if (!script) {
-      const s = document.createElement("script");
-      s.id = "gsi-script";
-      s.src = "https://accounts.google.com/gsi/client";
-      s.async = true;
-      s.defer = true;
-      s.onload = initGoogle;
-      document.head.appendChild(s);
-    } else {
+    if (window.google?.accounts?.id) {
       initGoogle();
+      return;
     }
-  }, [authChecked]);
+
+    const existingScript = document.getElementById("gsi-script") as HTMLScriptElement | null;
+    if (existingScript) {
+      existingScript.addEventListener("load", initGoogle);
+      return () => {
+        existingScript.removeEventListener("load", initGoogle);
+      };
+    }
+
+    const s = document.createElement("script");
+    s.id = "gsi-script";
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.defer = true;
+    s.addEventListener("load", initGoogle);
+    document.head.appendChild(s);
+
+    return () => {
+      s.removeEventListener("load", initGoogle);
+    };
+  }, [authChecked, user]);
 
   const handleGoogleCredential = async (response: { credential: string }) => {
     try {

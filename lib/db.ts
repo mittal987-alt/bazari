@@ -1,6 +1,12 @@
-import mongoose from "mongoose";
 
-const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/bazzari";
+import mongoose from "mongoose";
+import dns from "node:dns";
+
+// Fix Node.js MongoDB SRV DNS resolution
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
+const MONGO_URI =
+  process.env.MONGO_URI || "mongodb://localhost:27017/bazzari";
 
 declare global {
   var mongooseCache: {
@@ -9,15 +15,17 @@ declare global {
   } | undefined;
 }
 
-
 let cached = global.mongooseCache;
 
 if (!cached) {
-  cached = global.mongooseCache = { conn: null, promise: null };
+  cached = global.mongooseCache = {
+    conn: null,
+    promise: null,
+  };
 }
 
 export async function connectDB(): Promise<typeof mongoose> {
-  if (cached!.conn && mongoose.connection.readyState >= 1) {
+  if (cached!.conn && mongoose.connection.readyState === 1) {
     return cached!.conn;
   }
 
@@ -26,19 +34,18 @@ export async function connectDB(): Promise<typeof mongoose> {
       dbName: "bazzari",
       bufferCommands: false,
       maxPoolSize: 10,
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 10000,
     };
 
-    cached!.promise = mongoose.connect(MONGO_URI, opts).then((m) => {
-      return m;
-    });
+    cached!.promise = mongoose.connect(MONGO_URI, opts);
   }
 
   try {
     cached!.conn = await cached!.promise;
-  } catch (e) {
+  } catch (error) {
     cached!.promise = null;
-    throw e;
+    console.error("MongoDB connection failed:", error);
+    throw error;
   }
 
   return cached!.conn;
